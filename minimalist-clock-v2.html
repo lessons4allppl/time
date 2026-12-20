@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Minimalist Clock</title>
+
+  <style>
+    @font-face {
+      font-family: 'Instrument Serif';
+      font-style: italic;
+      font-weight: 400;
+      font-display: swap;
+      src: url(https://fonts.gstatic.com/s/instrumentserif/v5/jizHRFtNs2ka5fXjeivQ4LroWlx-6zATiw.ttf) format('truetype');
+    }
+    @font-face {
+      font-family: 'Instrument Serif';
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url(https://fonts.gstatic.com/s/instrumentserif/v5/jizBRFtNs2ka5fXjeivQ4LroWlx-2zI.ttf) format('truetype');
+    }
+
+    :root {
+      --bg-color: #000000;
+      --text-color: #ffffff;
+      --colon-color: rgba(255, 255, 255, 0.85);
+      --ampm-color: rgba(255, 255, 255, 0.85);
+      --seconds-color: rgba(255, 255, 255, 0.48);
+      --date-color: rgba(255, 255, 255, 0.55);
+      --accent-blue: #3b82f6;
+      --accent-blue-mid: #60a5fa;
+      --accent-glow: rgba(59, 130, 246, 0.75);
+      --accent-glow-strong: rgba(59, 130, 246, 0.9);
+      --accent-glow-mid: rgba(96, 165, 250, 0.8);
+      --toast-bg: rgba(255, 255, 255, 0.12);
+      --toast-text: rgba(255, 255, 255, 0.85);
+    }
+
+    body.light-mode {
+      --bg-color: #f8fafc;
+      --text-color: #0f172a;
+      --colon-color: rgba(15, 23, 42, 0.82);
+      --ampm-color: rgba(15, 23, 42, 0.82);
+      --seconds-color: rgba(15, 23, 42, 0.45);
+      --date-color: rgba(15, 23, 42, 0.55);
+      --accent-blue: #2563eb;
+      --accent-blue-mid: #3b82f6;
+      --accent-glow: rgba(37, 99, 235, 0.45);
+      --accent-glow-strong: rgba(37, 99, 235, 0.65);
+      --accent-glow-mid: rgba(59, 130, 246, 0.5);
+      --toast-bg: rgba(15, 23, 42, 0.1);
+      --toast-text: rgba(15, 23, 42, 0.85);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+      font-family: 'Instrument Serif', serif;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      cursor: pointer;
+      transition: background-color 0.35s ease, color 0.35s ease;
+    }
+
+    .clock-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 2rem;
+      width: 100%;
+    }
+
+    .time-display {
+      display: inline-flex;
+      align-items: baseline;
+      justify-content: center;
+      font-size: clamp(4.5rem, 18vw, 15rem);
+      line-height: 1;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-color);
+      transition: color 0.35s ease;
+    }
+
+    /* Individual character slot to handle smooth upward transitions */
+    .digit-slot {
+      position: relative;
+      display: inline-block;
+      overflow: hidden;
+      height: 1.05em;
+      vertical-align: bottom;
+    }
+
+    /* Invisible spacer to give the slot exact character width */
+    .digit-spacer {
+      visibility: hidden;
+      display: inline-block;
+    }
+
+    .digit-current,
+    .digit-next {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      text-align: center;
+      display: block;
+    }
+
+    .digit-current {
+      color: var(--text-color);
+      transform: translateY(0%);
+      transition: color 0.35s ease;
+    }
+
+    /* Incoming digit for hours & minutes: starts below and glows electric blue as it slides up */
+    .digit-next {
+      color: var(--accent-blue);
+      text-shadow: 0 0 24px var(--accent-glow);
+      transform: translateY(100%);
+    }
+
+    /* Triggered animation classes for hours & minutes */
+    .digit-slot.animate .digit-current {
+      animation: slideOutUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .digit-slot.animate .digit-next {
+      animation: slideInUpBlue 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes slideOutUp {
+      0% {
+        transform: translateY(0%);
+        opacity: 1;
+        color: var(--text-color);
+      }
+      100% {
+        transform: translateY(-100%);
+        opacity: 0;
+        color: var(--accent-blue);
+      }
+    }
+
+    @keyframes slideInUpBlue {
+      0% {
+        transform: translateY(100%);
+        opacity: 0.2;
+        color: var(--accent-blue);
+        text-shadow: 0 0 28px var(--accent-glow-strong);
+      }
+      55% {
+        color: var(--accent-blue-mid);
+        text-shadow: 0 0 22px var(--accent-glow-mid);
+      }
+      100% {
+        transform: translateY(0%);
+        opacity: 1;
+        color: var(--text-color);
+        text-shadow: 0 0 0px rgba(59, 130, 246, 0);
+      }
+    }
+
+    /* Smaller, less distracting seconds group on the right */
+    .seconds-group {
+      display: inline-flex;
+      align-items: baseline;
+      font-size: 0.42em;
+      margin-left: 0.16em;
+      color: var(--seconds-color);
+      transition: color 0.35s ease;
+    }
+
+    /* Override blue colors for seconds so they remain neutral and calm */
+    .seconds-group .digit-current {
+      color: var(--seconds-color);
+    }
+
+    .seconds-group .digit-next {
+      color: var(--seconds-color);
+      text-shadow: none;
+    }
+
+    /* Genuine Gaussian motion-blur swipe animation for seconds */
+    .seconds-group .digit-slot.animate .digit-current {
+      animation: swipeOutBlur 0.42s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+    }
+
+    .seconds-group .digit-slot.animate .digit-next {
+      animation: swipeInBlur 0.42s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+    }
+
+    @keyframes swipeOutBlur {
+      0% {
+        transform: translateY(0%) scaleY(1);
+        opacity: 1;
+        filter: blur(0px);
+      }
+      45% {
+        transform: translateY(-45%) scaleY(1.12);
+        opacity: 0.45;
+        filter: blur(5px);
+      }
+      100% {
+        transform: translateY(-105%) scaleY(1);
+        opacity: 0;
+        filter: blur(8px);
+      }
+    }
+
+    @keyframes swipeInBlur {
+      0% {
+        transform: translateY(105%) scaleY(1);
+        opacity: 0;
+        filter: blur(8px);
+      }
+      55% {
+        transform: translateY(35%) scaleY(1.12);
+        opacity: 0.6;
+        filter: blur(4px);
+      }
+      100% {
+        transform: translateY(0%) scaleY(1);
+        opacity: 1;
+        filter: blur(0px);
+      }
+    }
+
+    .colon {
+      display: inline-block;
+      padding: 0 0.04em;
+      transform: translateY(-0.06em);
+      color: var(--colon-color);
+      transition: color 0.35s ease;
+    }
+
+    .ampm {
+      font-size: 0.32em;
+      margin-left: 0.22em;
+      letter-spacing: 0.04em;
+      color: var(--ampm-color);
+      transition: color 0.35s ease;
+    }
+
+    .date-display {
+      margin-top: clamp(0.75rem, 2.5vw, 1.75rem);
+      font-size: clamp(1.35rem, 3.8vw, 3rem);
+      color: var(--date-color);
+      letter-spacing: 0.02em;
+      font-weight: 400;
+      transition: color 0.35s ease;
+    }
+
+    /* Subtle status message box (replaces alert) */
+    .toast-message {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--toast-bg);
+      backdrop-filter: blur(8px);
+      color: var(--toast-text);
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 0.8rem;
+      letter-spacing: 0.02em;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.3s ease, background-color 0.35s ease, color 0.35s ease;
+    }
+
+    .toast-message.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Hidden silent video fallback for Amazon Silk / local file:// wake lock */
+    #wakeVideo {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0.001;
+      pointer-events: none;
+      bottom: 0;
+      right: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <main class="clock-container" aria-label="Digital Clock">
+    <div class="time-display" id="timeDisplay">
+      <!-- Hours -->
+      <span class="digit-slot" id="h1"><span class="digit-spacer">0</span><span class="digit-current"></span><span class="digit-next"></span></span>
+      <span class="digit-slot" id="h2"><span class="digit-spacer">0</span><span class="digit-current"></span><span class="digit-next"></span></span>
+      <span class="colon">:</span>
+      <!-- Minutes -->
+      <span class="digit-slot" id="m1"><span class="digit-spacer">0</span><span class="digit-current"></span><span class="digit-next"></span></span>
+      <span class="digit-slot" id="m2"><span class="digit-spacer">0</span><span class="digit-current"></span><span class="digit-next"></span></span>
+      <!-- Smaller Seconds on the Right -->
+      <span class="seconds-group" aria-label="Seconds">
+        <span class="digit-slot" id="s1"><span class="digit-spacer">0</span><span class="digit-current"></span><span class="digit-next"></span></span>
+        <span class="digit-slot" id="s2"><span class="digit-spacer">0</span><span class="digit-current"></span><span class="digit-next"></span></span>
+      </span>
+      <!-- AM/PM -->
+      <span class="ampm" id="ampm"></span>
+    </div>
+
+    <div class="date-display" id="dateDisplay"></div>
+  </main>
+
+  <div class="toast-message" id="toastMessage"></div>
+
+  <!-- Silent looping video fallback so Silk / Fire OS keeps the screen awake -->
+  <video id="wakeVideo" playsinline muted loop preload="auto">
+    <source src="data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAJrbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAfd0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAGTbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAD6AAAA+hVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABPm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAP5zdGJsAAAAhnN0c2QAAAAAAAAAAQAAAHZhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAAIGF2Y0MBQsAK/+EACWdCwAqVqFicgAEABGjOPIAAAAAYc3R0cwAAAAAAAAABAAAAAQAAA+gAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAEAAAABAAAAFHN0c3oAAAAAAAAACgAAAAEAAAAUc3RzcwAAAAAAAAABAAAAAQAAABRzdGNvAAAAAAAAAAEAAAKTAAAAEm1kYXQAAAAGZYiEADP/" type="video/mp4">
+  </video>
+
+  <script>
+    (function () {
+      const slots = {
+        h1: document.getElementById('h1'),
+        h2: document.getElementById('h2'),
+        m1: document.getElementById('m1'),
+        m2: document.getElementById('m2'),
+        s1: document.getElementById('s1'),
+        s2: document.getElementById('s2')
+      };
+
+      const ampmEl = document.getElementById('ampm');
+      const dateEl = document.getElementById('dateDisplay');
+      const toastEl = document.getElementById('toastMessage');
+      const wakeVideo = document.getElementById('wakeVideo');
+
+      const currentValues = {
+        h1: null,
+        h2: null,
+        m1: null,
+        m2: null,
+        s1: null,
+        s2: null
+      };
+
+      let toastTimer = null;
+      let wakeLockSentinel = null;
+      let keepAwakeEnabled = false;
+
+      function showToast(text) {
+        toastEl.textContent = text;
+        toastEl.classList.add('visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove('visible');
+        }, 2000);
+      }
+
+      /**
+       * Keep Screen Awake:
+       * 1. Uses native Screen Wake Lock API when available (HTTPS / localhost).
+       * 2. Plays a tiny silent looping MP4 video as a fallback for Amazon Silk & local file:// usage.
+       */
+      async function enableKeepAwake() {
+        keepAwakeEnabled = true;
+
+        // Native Screen Wake Lock API
+        if ('wakeLock' in navigator) {
+          try {
+            if (!wakeLockSentinel || wakeLockSentinel.released) {
+              wakeLockSentinel = await navigator.wakeLock.request('screen');
+              wakeLockSentinel.addEventListener('release', () => {
+                wakeLockSentinel = null;
+              });
+            }
+          } catch (err) {
+            // Blocked on file:// or unsupported; video fallback below handles this
+          }
+        }
+
+        // Silent looping video fallback (works on Amazon Silk & file://)
+        if (wakeVideo && wakeVideo.paused) {
+          wakeVideo.play().catch(() => {});
+        }
+      }
+
+      // Re-acquire wake lock automatically when returning to the tab/app
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && keepAwakeEnabled) {
+          enableKeepAwake();
+        }
+      });
+
+      /**
+       * Updates a single digit slot. If the character changed, triggers
+       * the upward slide animation (blue glow for hours/minutes, Gaussian blur swipe for seconds).
+       */
+      function updateDigit(key, newChar) {
+        const slot = slots[key];
+        const spacer = slot.querySelector('.digit-spacer');
+        const currentSpan = slot.querySelector('.digit-current');
+        const nextSpan = slot.querySelector('.digit-next');
+
+        // Initial render without animation
+        if (currentValues[key] === null) {
+          currentValues[key] = newChar;
+          spacer.textContent = newChar;
+          currentSpan.textContent = newChar;
+          return;
+        }
+
+        // Only animate when the digit actually changes
+        if (currentValues[key] !== newChar) {
+          const oldChar = currentValues[key];
+          currentValues[key] = newChar;
+
+          // Reset animation state cleanly
+          slot.classList.remove('animate');
+          spacer.textContent = newChar;
+          currentSpan.textContent = oldChar;
+          nextSpan.textContent = newChar;
+
+          // Force reflow to restart CSS keyframe animation
+          void slot.offsetWidth;
+          slot.classList.add('animate');
+        }
+      }
+
+      function updateClock() {
+        const now = new Date();
+
+        // Format 12-hour time
+        let hours = now.getHours();
+        const ampm = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12;
+        hours = hours ? hours : 12;
+
+        const hStr = String(hours).padStart(2, '0');
+        const mStr = String(now.getMinutes()).padStart(2, '0');
+        const sStr = String(now.getSeconds()).padStart(2, '0');
+
+        updateDigit('h1', hStr[0]);
+        updateDigit('h2', hStr[1]);
+        updateDigit('m1', mStr[0]);
+        updateDigit('m2', mStr[1]);
+        updateDigit('s1', sStr[0]);
+        updateDigit('s2', sStr[1]);
+
+        if (ampmEl.textContent !== ampm) {
+          ampmEl.textContent = ampm;
+        }
+
+        // Format readable date (e.g., Sunday, December 20, 2026)
+        const dateOptions = {
+          weekday: 'long',
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric'
+        };
+        const formattedDate = now.toLocaleDateString(undefined, dateOptions);
+        if (dateEl.textContent !== formattedDate) {
+          dateEl.textContent = formattedDate;
+        }
+      }
+
+      // Toggle Light / Dark mode on single tap or single click
+      function toggleTheme() {
+        const isLight = document.body.classList.toggle('light-mode');
+        showToast(isLight ? 'Light mode' : 'Dark mode');
+      }
+
+      // Toggle Fullscreen on double-click / double-tap
+      function toggleFullscreen() {
+        const docEl = document.documentElement;
+        const isFullscreen =
+          document.fullscreenElement ||
+          document.webkitFullscreenElement ||
+          document.mozFullScreenElement ||
+          document.msFullscreenElement;
+
+        if (!isFullscreen) {
+          if (docEl.requestFullscreen) {
+            docEl.requestFullscreen().catch(() => {
+              showToast('Fullscreen blocked by browser or embed frame');
+            });
+          } else if (docEl.webkitRequestFullscreen) {
+            docEl.webkitRequestFullscreen();
+          } else if (docEl.msRequestFullscreen) {
+            docEl.msRequestFullscreen();
+          }
+        } else {
+          if (document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          } else if (document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+          } else if (document.msExitFullscreen) {
+            document.msExitFullscreen();
+          }
+        }
+      }
+
+      /**
+       * Unified Single-Tap/Click vs. Double-Tap/Click Handler
+       * Distinguishes single tap (toggle light mode) from double tap (toggle fullscreen)
+       * and activates Keep-Awake on first user interaction.
+       */
+      let tapTimeout = null;
+      let lastTouchTime = 0;
+      const DOUBLE_TAP_DELAY = 280;
+
+      function handlePointerAction() {
+        enableKeepAwake();
+
+        if (tapTimeout !== null) {
+          // Second tap arrived within threshold -> Double tap (Fullscreen)
+          clearTimeout(tapTimeout);
+          tapTimeout = null;
+          toggleFullscreen();
+        } else {
+          // Wait briefly to see if a second tap follows; if not -> Single tap (Theme)
+          tapTimeout = setTimeout(() => {
+            tapTimeout = null;
+            toggleTheme();
+          }, DOUBLE_TAP_DELAY);
+        }
+      }
+
+      // Touch devices (Silk, tablets, phones)
+      document.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        lastTouchTime = Date.now();
+        handlePointerAction();
+      }, { passive: false });
+
+      // Desktop / mouse click (ignore synthetic click right after touch)
+      document.addEventListener('click', (e) => {
+        if (Date.now() - lastTouchTime < 500) {
+          return;
+        }
+        e.preventDefault();
+        handlePointerAction();
+      });
+
+      // Attempt initial keep-awake on load (and re-assert on first tap/fullscreen)
+      enableKeepAwake();
+
+      // Start clock immediately and align updates cleanly
+      updateClock();
+      setInterval(updateClock, 250);
+    })();
+  </script>
+</body>
+</html>
