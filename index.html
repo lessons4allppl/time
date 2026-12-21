@@ -35,6 +35,8 @@
       --accent-glow-mid: rgba(96, 165, 250, 0.8);
       --toast-bg: rgba(255, 255, 255, 0.12);
       --toast-text: rgba(255, 255, 255, 0.85);
+      --camera-dim-overlay: rgba(0, 0, 0, 0.58);
+      --camera-brightness: 0.45;
     }
 
     body.light-mode {
@@ -51,6 +53,8 @@
       --accent-glow-mid: rgba(59, 130, 246, 0.5);
       --toast-bg: rgba(15, 23, 42, 0.1);
       --toast-text: rgba(15, 23, 42, 0.85);
+      --camera-dim-overlay: rgba(248, 250, 252, 0.68);
+      --camera-brightness: 0.75;
     }
 
     * {
@@ -75,7 +79,43 @@
       transition: background-color 0.35s ease, color 0.35s ease;
     }
 
+    /* Blurred, dimmed camera background layer */
+    #cameraBg {
+      position: fixed;
+      inset: -40px;
+      width: calc(100vw + 80px);
+      height: calc(100vh + 80px);
+      object-fit: cover;
+      transform: scaleX(-1);
+      filter: blur(48px) brightness(var(--camera-brightness)) saturate(1.15);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 0;
+      transition: opacity 0.6s ease, filter 0.35s ease;
+    }
+
+    #cameraBg.active {
+      opacity: 1;
+    }
+
+    /* Extra dimming tint above the blurred video for crisp clock contrast */
+    #cameraOverlay {
+      position: fixed;
+      inset: 0;
+      background-color: var(--camera-dim-overlay);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 1;
+      transition: opacity 0.6s ease, background-color 0.35s ease;
+    }
+
+    #cameraOverlay.active {
+      opacity: 1;
+    }
+
     .clock-container {
+      position: relative;
+      z-index: 2;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -271,6 +311,7 @@
       position: fixed;
       bottom: 24px;
       left: 50%;
+      z-index: 3;
       transform: translateX(-50%) translateY(20px);
       background: var(--toast-bg);
       backdrop-filter: blur(8px);
@@ -303,6 +344,10 @@
   </style>
 </head>
 <body>
+
+  <!-- Camera feed background (off by default, toggled via triple-click) -->
+  <video id="cameraBg" autoplay playsinline muted></video>
+  <div id="cameraOverlay"></div>
 
   <main class="clock-container" aria-label="Digital Clock">
     <div class="time-display" id="timeDisplay">
@@ -347,6 +392,8 @@
       const dateEl = document.getElementById('dateDisplay');
       const toastEl = document.getElementById('toastMessage');
       const wakeVideo = document.getElementById('wakeVideo');
+      const cameraBg = document.getElementById('cameraBg');
+      const cameraOverlay = document.getElementById('cameraOverlay');
 
       const currentValues = {
         h1: null,
@@ -360,6 +407,8 @@
       let toastTimer = null;
       let wakeLockSentinel = null;
       let keepAwakeEnabled = false;
+      let cameraStream = null;
+      let cameraActive = false;
 
       function showToast(text) {
         toastEl.textContent = text;
@@ -368,6 +417,48 @@
         toastTimer = setTimeout(() => {
           toastEl.classList.remove('visible');
         }, 2000);
+      }
+
+      /**
+       * Toggle blurred, dimmed camera feed background (Off by default)
+       */
+      async function toggleCameraBackground() {
+        if (cameraActive) {
+          stopCameraBackground();
+          showToast('Camera background off');
+          return;
+        }
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Camera API unavailable in this browser');
+          return;
+        }
+
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user' },
+            audio: false
+          });
+          cameraBg.srcObject = cameraStream;
+          await cameraBg.play();
+          cameraBg.classList.add('active');
+          cameraOverlay.classList.add('active');
+          cameraActive = true;
+          showToast('Camera background on');
+        } catch (err) {
+          showToast('Camera access denied or unavailable');
+        }
+      }
+
+      function stopCameraBackground() {
+        cameraBg.classList.remove('active');
+        cameraOverlay.classList.remove('active');
+        if (cameraStream) {
+          cameraStream.getTracks().forEach((track) => track.stop());
+          cameraStream = null;
+        }
+        cameraBg.srcObject = null;
+        cameraActive = false;
       }
 
       /**
@@ -514,29 +605,38 @@
       }
 
       /**
-       * Unified Single-Tap/Click vs. Double-Tap/Click Handler
-       * Distinguishes single tap (toggle light mode) from double tap (toggle fullscreen)
-       * and activates Keep-Awake on first user interaction.
+       * Unified Single / Double / Triple-Tap & Click Handler
+       * - Single tap: Toggle light/dark mode
+       * - Double tap: Toggle fullscreen
+       * - Triple tap: Toggle blurred & dimmed camera feed background
        */
-      let tapTimeout = null;
+      let tapCount = 0;
+      let tapTimer = null;
       let lastTouchTime = 0;
-      const DOUBLE_TAP_DELAY = 280;
+      const MULTI_TAP_DELAY = 300;
 
       function handlePointerAction() {
         enableKeepAwake();
+        tapCount++;
 
-        if (tapTimeout !== null) {
-          // Second tap arrived within threshold -> Double tap (Fullscreen)
-          clearTimeout(tapTimeout);
-          tapTimeout = null;
-          toggleFullscreen();
-        } else {
-          // Wait briefly to see if a second tap follows; if not -> Single tap (Theme)
-          tapTimeout = setTimeout(() => {
-            tapTimeout = null;
-            toggleTheme();
-          }, DOUBLE_TAP_DELAY);
+        clearTimeout(tapTimer);
+
+        if (tapCount >= 3) {
+          tapCount = 0;
+          toggleCameraBackground();
+          return;
         }
+
+        tapTimer = setTimeout(() => {
+          const finalCount = tapCount;
+          tapCount = 0;
+
+          if (finalCount === 1) {
+            toggleTheme();
+          } else if (finalCount === 2) {
+            toggleFullscreen();
+          }
+        }, MULTI_TAP_DELAY);
       }
 
       // Touch devices (Silk, tablets, phones)
